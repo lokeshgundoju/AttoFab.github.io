@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AttoFab — Semiconductor Fabrication Simulator</title>
+<meta name="description" content="AttoFab web interface in a high-contrast monochrome theme, with the mark in one ink.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Poppins:wght@700&display=swap" rel="stylesheet">
+<style>
+  /* ------------------------------------------------------------------
+     One ink. High contrast monochrome: no hue anywhere, and nothing is
+     distinguished by colour, because there is none to distinguish with.
+     Every material carries a pattern, every status carries a word.
+     ------------------------------------------------------------------ */
+  :root[data-theme="dark"]{
+    --paper:#000000; --panel:#0a0a0a; --panel-2:#141414; --panel-3:#1c1c1c;
+    --ink:#ffffff; --ink-2:#c8c8c8; --ink-3:#8a8a8a; --ink-4:#5a5a5a;
+    --line:#ffffff; --line-2:#4a4a4a; --line-3:#2a2a2a;
+    --solid:#ffffff; --void:#000000;
+    --sel:#ffffff; --sel-ink:#000000;
+    --grid:rgba(255,255,255,.06);
+  }
+  :root[data-theme="light"]{
+    --paper:#ffffff; --panel:#ffffff; --panel-2:#f2f2f2; --panel-3:#e6e6e6;
+    --ink:#000000; --ink-2:#2e2e2e; --ink-3:#5e5e5e; --ink-4:#8a8a8a;
+    --line:#000000; --line-2:#b4b4b4; --line-3:#d8d8d8;
+    --solid:#000000; --void:#ffffff;
+    --sel:#000000; --sel-ink:#ffffff;
+    --grid:rgba(0,0,0,.06);
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
+    font-size:12.5px; line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{ font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .num{ font-variant-numeric:tabular-nums; }
+  button,select,input{ font:inherit; color:inherit; }
+  :focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
+
+  /* ---------------------------------------------------------------- app */
+  .app{
+    height:100dvh; min-height:620px; display:grid;
+    grid-template-rows:auto auto auto minmax(0,1fr) auto auto;
+    border-bottom:1px solid var(--line-2);
+  }
+
+  /* title bar */
+  .titlebar{
+    display:flex; align-items:center; gap:10px;
+    padding:6px 10px; border-bottom:1px solid var(--line-2);
+    background:var(--panel);
+  }
+  .titlebar .mark{ width:22px; height:22px; display:block; color:var(--ink); flex:none; }
+  .titlebar h1{ font-size:12.5px; font-weight:600; margin:0; letter-spacing:.01em; }
+  .titlebar .build{
+    font-family:"IBM Plex Mono",monospace; font-size:10.5px; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--ink-3);
+    border-left:1px solid var(--line-2); padding-left:10px; margin-left:2px;
+  }
+  .titlebar .winbtns{ margin-left:auto; display:flex; gap:2px; }
+  .titlebar .winbtns span{
+    width:26px; height:20px; display:grid; place-items:center;
+    font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--ink-3);
+  }
+
+  /* toolbars */
+  .toolbar{
+    display:flex; align-items:center; gap:2px; flex-wrap:wrap;
+    padding:5px 8px; border-bottom:1px solid var(--line-3); background:var(--panel);
+  }
+  .toolbar--sub{ border-bottom:1px solid var(--line-2); }
+  .tb{
+    display:inline-flex; align-items:center; gap:6px;
+    background:transparent; border:1px solid transparent; border-radius:2px;
+    padding:3px 8px; cursor:pointer; color:var(--ink-2); white-space:nowrap;
+  }
+  .tb:hover{ border-color:var(--line-2); color:var(--ink); }
+  .tb[aria-pressed="true"], .tb.is-on{
+    background:var(--sel); color:var(--sel-ink); border-color:var(--sel);
+  }
+  .tb .k{ font-family:"IBM Plex Mono",monospace; font-size:10px; opacity:.75; }
+  .tb:disabled{ color:var(--ink-4); cursor:not-allowed; }
+  .tb:disabled:hover{ border-color:transparent; color:var(--ink-4); }
+  .sep{ width:1px; align-self:stretch; background:var(--line-3); margin:2px 5px; }
+  .grow{ flex:1 1 auto; }
+  .status{
+    font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--ink-3);
+    padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .select{
+    background:var(--panel-2); border:1px solid var(--line-2); border-radius:2px;
+    padding:3px 22px 3px 7px; color:var(--ink); cursor:pointer;
+    appearance:none;
+    background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+    background-position:calc(100% - 12px) 50%,calc(100% - 8px) 50%;
+    background-size:4px 4px,4px 4px; background-repeat:no-repeat;
+  }
+
+  /* main grid */
+  .grid{
+    display:grid; grid-template-columns:250px minmax(0,1fr) 300px;
+    min-height:0; overflow:hidden;
+  }
+  .panel{
+    min-width:0; overflow:auto; background:var(--panel);
+    border-right:1px solid var(--line-3);
+  }
+  .panel--right{ border-right:0; border-left:1px solid var(--line-3); }
+  .panel section{ padding:9px 10px 11px; border-bottom:1px solid var(--line-3); }
+  .panel h2{
+    margin:0 0 7px; font-family:"IBM Plex Mono",monospace; font-size:10.5px;
+    letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); font-weight:500;
+  }
+  .row{ display:flex; align-items:center; gap:8px; justify-content:space-between; }
+  .kv{ display:grid; grid-template-columns:auto 1fr; gap:2px 10px; align-items:baseline; }
+  .kv dt{ color:var(--ink-3); font-size:11.5px; }
+  .kv dd{ margin:0; font-family:"IBM Plex Mono",monospace; font-size:11.5px; text-align:right; }
+  .fine{ color:var(--ink-3); font-size:10.5px; line-height:1.5; }
+
+  /* recipe list */
+  .recipe{ list-style:none; margin:0; padding:0; }
+  .recipe li{
+    display:grid; grid-template-columns:16px 14px 1fr auto; gap:7px; align-items:center;
+    padding:3px 2px; border-left:2px solid transparent; cursor:pointer;
+  }
+  .recipe li:hover{ background:var(--panel-2); }
+  .recipe li.is-active{ border-left-color:var(--ink); background:var(--panel-3); }
+  .recipe .box{
+    width:12px; height:12px; border:1px solid var(--ink-2); display:grid; place-items:center;
+    font-size:9px; line-height:1;
+  }
+  .recipe .box[data-on="1"]{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  .recipe .idx{ font-family:"IBM Plex Mono",monospace; font-size:10.5px; color:var(--ink-3); }
+  .recipe .state{ font-family:"IBM Plex Mono",monospace; font-size:10px; color:var(--ink-3); }
+  .recipe li.is-active .state{ color:var(--ink-2); }
+
+  /* viewport */
+  .viewport{
+    min-width:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+    background:var(--paper);
+  }
+  .vtabs{ display:flex; align-items:center; gap:2px; padding:5px 8px; border-bottom:1px solid var(--line-3); }
+  .vtabs .tab{
+    background:transparent; border:1px solid transparent; border-radius:2px;
+    padding:3px 9px; color:var(--ink-3); cursor:pointer;
+  }
+  .vtabs .tab[aria-selected="true"]{ border-color:var(--line); color:var(--ink); }
+  .vtabs .hint{ margin-left:auto; font-family:"IBM Plex Mono",monospace; font-size:10.5px; color:var(--ink-4); }
+
+  .stage-view{ position:relative; min-height:0; overflow:hidden; }
+  .scene{ position:absolute; inset:0; display:none; }
+  .scene.is-shown{ display:block; }
+  .scene svg{ width:100%; height:100%; display:block; }
+
+  .legend{
+    position:absolute; top:10px; right:10px; padding:7px 9px;
+    border:1px solid var(--line-2); background:var(--paper);
+  }
+  .legend h3{
+    margin:0 0 5px; font-family:"IBM Plex Mono",monospace; font-size:9.5px;
+    letter-spacing:.12em; text-transform:uppercase; color:var(--ink-3); font-weight:500;
+  }
+  .legend ul{ list-style:none; margin:0; padding:0; }
+  .legend li{ display:flex; align-items:center; gap:6px; padding:1px 0; cursor:pointer; }
+  .legend .sw{ width:16px; height:9px; border:1px solid var(--ink); flex:none; }
+  .legend .nm{ font-size:10.5px; color:var(--ink-2); }
+  .legend li[data-off="1"]{ opacity:.4; }
+  .legend li[data-off="1"] .nm{ text-decoration:line-through; }
+
+  .scalebar{
+    position:absolute; right:12px; bottom:10px; display:flex; flex-direction:column; align-items:flex-end;
+    gap:2px; font-family:"IBM Plex Mono",monospace; font-size:10px; color:var(--ink-2);
+  }
+  .scalebar i{ display:block; width:86px; height:6px; border:1px solid var(--ink); border-top:0; }
+
+  /* inspector */
+  .insp-head{ display:flex; align-items:baseline; gap:7px; margin-bottom:2px; }
+  .insp-head h2{ margin:0; font-family:"IBM Plex Sans",sans-serif; font-size:13px; font-weight:600;
+    letter-spacing:0; text-transform:none; color:var(--ink); }
+  .badge{
+    font-family:"IBM Plex Mono",monospace; font-size:9.5px; letter-spacing:.06em;
+    border:1px solid var(--line-2); padding:0 4px; color:var(--ink-2); white-space:nowrap;
+  }
+  .badge--solid{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  .field{ display:grid; grid-template-columns:1fr 84px; gap:6px; align-items:center; padding:2px 0; }
+  .field label{ color:var(--ink-2); font-size:11.5px; }
+  .field .val{
+    font-family:"IBM Plex Mono",monospace; font-size:11.5px; text-align:right;
+    background:var(--panel-2); border:1px solid var(--line-3); padding:1px 6px; color:var(--ink);
+  }
+  .check{ display:flex; align-items:center; gap:6px; padding:2px 0; color:var(--ink-2); font-size:11.5px; }
+  .check i{
+    width:12px; height:12px; border:1px solid var(--ink-2); display:grid; place-items:center;
+    font-size:9px; font-style:normal; flex:none;
+  }
+  .check[data-on="1"] i{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  input[type=range]{
+    width:100%; appearance:none; height:14px; background:transparent; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{ height:2px; background:var(--line-2); }
+  input[type=range]::-webkit-slider-thumb{
+    appearance:none; width:10px; height:10px; background:var(--ink); margin-top:-4px; border-radius:0;
+  }
+  input[type=range]::-moz-range-track{ height:2px; background:var(--line-2); }
+  input[type=range]::-moz-range-thumb{ width:10px; height:10px; background:var(--ink); border:0; border-radius:0; }
+  details{ border-top:1px solid var(--line-3); }
+  details > summary{
+    list-style:none; cursor:pointer; padding:6px 0; font-size:11.5px; color:var(--ink-2);
+    display:flex; align-items:center; gap:6px;
+  }
+  details > summary::-webkit-details-marker{ display:none; }
+  details > summary::before{ content:"▾"; font-family:"IBM Plex Mono",monospace; font-size:9px; color:var(--ink-3); }
+  details:not([open]) > summary::before{ content:"▸"; }
+  .substep{ display:grid; grid-template-columns:1fr auto; gap:8px; padding:1px 0;
+    font-family:"IBM Plex Mono",monospace; font-size:10.5px; color:var(--ink-2); }
+
+  /* stage strip + transport */
+  .stagebar{
+    display:flex; align-items:center; gap:2px; overflow-x:auto;
+    padding:4px 8px; border-top:1px solid var(--line-2); background:var(--panel);
+  }
+  .chip{
+    display:inline-flex; align-items:center; gap:5px; white-space:nowrap;
+    background:transparent; border:1px solid transparent; padding:2px 8px; cursor:pointer;
+    color:var(--ink-3); font-family:"IBM Plex Mono",monospace; font-size:11px;
+  }
+  .chip:hover{ border-color:var(--line-2); color:var(--ink); }
+  .chip.is-active{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  .chip .n{ opacity:.7; }
+
+  .transport{
+    display:grid; grid-template-columns:250px minmax(0,1fr) 300px;
+    border-top:1px solid var(--line-2); background:var(--panel);
+  }
+  .transport > div{ padding:7px 10px; min-width:0; }
+  .transport .mid{ border-left:1px solid var(--line-3); border-right:1px solid var(--line-3); }
+  .controls{ display:flex; align-items:center; gap:4px; }
+  .ctl{
+    width:22px; height:20px; display:grid; place-items:center; cursor:pointer;
+    background:transparent; border:1px solid var(--line-3); color:var(--ink-2);
+    font-family:"IBM Plex Mono",monospace; font-size:10px;
+  }
+  .ctl:hover{ border-color:var(--line-2); color:var(--ink); }
+  .ctl--play{ width:auto; padding:0 8px; white-space:nowrap; }
+  .bar{ height:8px; border:1px solid var(--line-2); margin:4px 0 2px; position:relative; }
+  .bar i{ display:block; height:100%; background:var(--ink); width:100%; transition:width .5s ease; }
+  .bar--empty i{ width:0%; }
+  .bar-label{ display:flex; justify-content:space-between; font-family:"IBM Plex Mono",monospace;
+    font-size:10px; color:var(--ink-3); }
+  .log{ list-style:none; margin:4px 0 0; padding:0; font-family:"IBM Plex Mono",monospace; font-size:10.5px; color:var(--ink-3); }
+  .log li{ padding:1px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .log .t{ color:var(--ink-4); }
+
+  /* ------------------------------------------------------------- brand */
+  .brand{ padding:34px 26px 46px; max-width:1240px; margin:0 auto; }
+  .brand-head{ display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap;
+    border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:22px; }
+  .brand-head h2{ margin:0; font-size:19px; font-weight:600; letter-spacing:-.01em; }
+  .brand-head p{ margin:0; color:var(--ink-3); font-size:12px; max-width:52ch; }
+  .brand-head .label{
+    font-family:"IBM Plex Mono",monospace; font-size:10px; letter-spacing:.16em;
+    text-transform:uppercase; color:var(--ink-3); border:1px solid var(--line-2); padding:2px 7px;
+  }
+  .tiles{ display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line-3); border:1px solid var(--line-3); }
+  @media (max-width:900px){ .tiles{ grid-template-columns:repeat(2,1fr); } }
+  @media (max-width:620px){ .tiles{ grid-template-columns:1fr; } }
+  .tile{ background:var(--paper); padding:18px 16px 12px; min-height:170px;
+    display:flex; flex-direction:column; justify-content:space-between; gap:14px; }
+  .tile--ink{ background:var(--ink); color:var(--paper); }
+  .tile--ink .cap, .tile--ink .note{ color:var(--paper); opacity:.62; }
+  .tile .art{ display:flex; align-items:center; justify-content:center; min-height:74px; }
+  .tile .cap{ font-family:"IBM Plex Mono",monospace; font-size:10px; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--ink-3); }
+  .tile .note{ font-size:10.5px; color:var(--ink-3); }
+  .lockup{ display:flex; align-items:center; gap:12px; }
+  .lockup .word{ font-family:"Poppins",sans-serif; font-weight:700; font-size:30px; letter-spacing:-.02em; line-height:1; }
+  .lockup .tag{ font-family:"IBM Plex Mono",monospace; font-size:8.5px; letter-spacing:.22em;
+    text-transform:uppercase; opacity:.66; margin-top:5px; }
+  .stack{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .sizes{ display:flex; align-items:flex-end; gap:16px; }
+  .sizes figure{ margin:0; display:flex; flex-direction:column; align-items:center; gap:5px; }
+  .sizes figcaption{ font-family:"IBM Plex Mono",monospace; font-size:9px; color:var(--ink-3); }
+  .rules{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:18px 26px; margin-top:26px; }
+  .rules h3{ margin:0 0 5px; font-family:"IBM Plex Mono",monospace; font-size:10px;
+    letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); font-weight:500; }
+  .rules p{ margin:0; font-size:12px; color:var(--ink-2); max-width:46ch; }
+  .rules code{ font-family:"IBM Plex Mono",monospace; font-size:11px; border:1px solid var(--line-3); padding:0 3px; }
+  .foot{ margin-top:30px; padding-top:12px; border-top:1px solid var(--line-3);
+    display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    font-family:"IBM Plex Mono",monospace; font-size:10.5px; color:var(--ink-3); }
+
+  @media (max-width:1080px){
+    .grid{ grid-template-columns:1fr; grid-template-rows:auto minmax(320px,1fr) auto; overflow:auto; }
+    .panel{ border-right:0; border-bottom:1px solid var(--line-3); max-height:230px; }
+    .panel--right{ border-left:0; }
+    .transport{ grid-template-columns:1fr; }
+    .transport .mid{ border-left:0; border-right:0; border-top:1px solid var(--line-3); }
+    .app{ height:auto; }
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- the mark, defined once and reused: isometric cube, "A" in negative space -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="mark" viewBox="-105 -115 210 230">
+      <path d="M 0.00,-100.00 L 86.60,-50.00 L 86.60,50.00 L 0.00,100.00 L -86.60,50.00 L -86.60,-50.00 L 0.00,-100.00 Z M -56.82,38.00 L 56.82,38.00 L 82.10,52.60 L 86.60,50.00 L 86.60,44.80 L 4.50,-2.60 L 4.50,-97.40 L 0.00,-100.00 L -4.50,-97.40 L -4.50,-2.60 L -86.60,44.80 L -86.60,50.00 L -82.10,52.60 L -56.82,38.00 Z M 42.96,30.00 L -42.96,30.00 L 0.00,5.20 L 42.96,30.00 Z"
+            fill="currentColor" fill-rule="evenodd"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="app">
+
+  <header class="titlebar">
+    <svg class="mark" aria-hidden="true"><use href="#mark"/></svg>
+    <h1>AttoFab — Semiconductor Fabrication Simulator</h1>
+    <span class="build">Lokesh Gundoju Build</span>
+    <span class="winbtns" aria-hidden="true"><span>—</span><span>▢</span><span>✕</span></span>
+  </header>
+
+  <div class="toolbar" role="toolbar" aria-label="Tools">
+    <button class="tb is-on" aria-pressed="true">Navigate</button>
+    <button class="tb" aria-pressed="false">Select</button>
+    <button class="tb" aria-pressed="false">Move Wafer</button>
+    <button class="tb" aria-pressed="false">Place / Edit</button>
+    <button class="tb" aria-pressed="false">Inspect</button>
+    <span class="sep"></span>
+    <button class="tb" aria-pressed="false">Undo <span class="k">⌘Z</span></button>
+    <button class="tb" aria-pressed="false">Redo <span class="k">⇧⌘Z</span></button>
+    <span class="sep"></span>
+    <button class="tb" aria-pressed="false">3D</button>
+    <button class="tb is-on" aria-pressed="true">Top</button>
+    <button class="tb" aria-pressed="false">XZ</button>
+    <button class="tb" aria-pressed="false">YZ</button>
+    <button class="tb" aria-pressed="false">Slice</button>
+    <span class="sep"></span>
+    <button class="tb">Reset View</button>
+    <button class="tb">Center Wafer</button>
+    <button class="tb">Fit Wafer</button>
+    <button class="tb">Focus Site</button>
+    <span class="grow"></span>
+    <button class="tb" id="theme-toggle" aria-pressed="false" title="Invert the theme">◐ Dark</button>
+  </div>
+
+  <div class="toolbar toolbar--sub" role="toolbar" aria-label="Process">
+    <span class="status" style="color:var(--ink-2)">Process Tool</span>
+    <select class="select" aria-label="Process stage">
+      <option>Lithography</option>
+      <option>Deposition</option>
+      <option>Etching</option>
+      <option>Doping</option>
+    </select>
+    <button class="tb">Preview</button>
+    <button class="tb">Commit</button>
+    <button class="tb">Cancel</button>
+    <span class="sep"></span>
+    <button class="tb">▸ Run Process</button>
+    <button class="tb">Reset Wafer</button>
+    <span class="grow"></span>
+    <span class="status">Ran 5 stage(s), 2 already up to date.</span>
+  </div>
+
+  <main class="grid">
+
+    <!-- ------------------------------------------------------- left -->
+    <aside class="panel panel--left" aria-label="Recipe and mask">
+      <section>
+        <h2>Recipe</h2>
+        <p class="fine" style="margin:-2px 0 6px">0/7 committed</p>
+        <ul class="recipe" id="recipe">
+          <li data-stage="Substrate Prep"><span class="box" data-on="1">✓</span><span class="idx">1</span><span>Substrate Prep</span><span class="state">—</span></li>
+          <li data-stage="Deposition"><span class="box" data-on="1">✓</span><span class="idx">2</span><span>Deposition</span><span class="state">—</span></li>
+          <li class="is-active" data-stage="Lithography"><span class="box" data-on="1">✓</span><span class="idx">3</span><span>Lithography</span><span class="state">sel</span></li>
+          <li data-stage="Etching"><span class="box" data-on="1">✓</span><span class="idx">4</span><span>Etching</span><span class="state">—</span></li>
+          <li data-stage="Doping &amp; Anneal"><span class="box" data-on="1">✓</span><span class="idx">5</span><span>Doping &amp; Anneal</span><span class="state">—</span></li>
+          <li data-stage="Final Clean"><span class="box" data-on="1">✓</span><span class="idx">6</span><span>Final Clean</span><span class="state">—</span></li>
+          <li data-stage="Metrology"><span class="box" data-on="1">✓</span><span class="idx">7</span><span>Metrology</span><span class="state">—</span></li>
+        </ul>
+        <div class="row" style="margin-top:7px">
+          <button class="tb" style="padding-left:0">+ Add after</button>
+          <span class="mono fine">⌫ Delete</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Process site</h2>
+        <dl class="kv">
+          <dt>centre</dt><dd class="num">(0, 0) nm</dd>
+          <dt>window</dt><dd class="num">6400 nm × 6400 nm</dd>
+          <dt>tile</dt><dd class="num">12 800 nm, cell 50 nm</dd>
+        </dl>
+      </section>
+
+      <section>
+        <h2>Simulation scale</h2>
+        <dl class="kv">
+          <dt>cell</dt><dd class="num">50.0 nm</dd>
+          <dt>levels</dt><dd class="num">8.0</dd>
+        </dl>
+        <p class="fine" style="margin:4px 0 0">tile 12.80 µm · max window 9.60 µm (≤ 192 cells)</p>
+      </section>
+
+      <section>
+        <h2>GDSII mask</h2>
+        <div class="row" style="margin-bottom:4px">
+          <span class="mono fine" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">C:\Users\Lokesh Gundoju\…\MASTER_WAFER.gds</span>
+          <button class="tb" style="padding:1px 6px">Load</button>
+        </div>
+        <p class="fine" style="margin:0 0 5px">Mask — layer 1/4: 1 polygon(s) near (−448 9166, −1145166) nm. The layer spans 8652.3 × 8460.0 µm but only 3 700 nm around the crop centre is used.</p>
+        <select class="select" style="width:100%" aria-label="Top cell"><option>ATTOFAB_MASTER_WAFER</option></select>
+        <dl class="kv" style="margin-top:5px">
+          <dt>layer 1/4</dt><dd class="num">632 poly · 92080.00 × 85930.00 µm</dd>
+          <dt>layer 2/0</dt><dd class="num">720 poly · 61519.50 × 55510.00 µm</dd>
+          <dt>layer 2/4</dt><dd class="num">90 poly · 61516.45 × 55505.00 µm</dd>
+        </dl>
+        <p class="fine" style="margin:6px 0 0">Only the area around the crop centre (tile size + margin) is simulated.</p>
+      </section>
+    </aside>
+
+    <!-- --------------------------------------------------- viewport -->
+    <section class="viewport" aria-label="Structure view">
+      <div class="vtabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true" data-scene="gds">GDS layout</button>
+        <button class="tab" role="tab" aria-selected="false" data-scene="wafer">Wafer view</button>
+        <span class="hint" id="view-hint">click to choose where to simulate</span>
+      </div>
+
+      <div class="stage-view">
+        <!-- GDS layout scene -->
+        <div class="scene is-shown" id="scene-gds">
+          <svg viewBox="0 0 640 420" preserveAspectRatio="xMidYMid meet" role="img"
+               aria-label="GDS layout: process window, simulated tile and selected layer">
+            <defs>
+              <pattern id="grid50" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M20 0H0V20" fill="none" stroke="var(--grid)" stroke-width="1"/>
+              </pattern>
+            </defs>
+            <rect width="640" height="420" fill="url(#grid50)"/>
+            <!-- process window -->
+            <rect x="70" y="60" width="500" height="300" fill="none" stroke="var(--ink-2)"
+                  stroke-width="1" stroke-dasharray="5 4"/>
+            <text x="70" y="52" font-family="IBM Plex Mono, monospace" font-size="9"
+                  fill="var(--ink-3)" letter-spacing="1">PROCESS WINDOW 6400 × 6400 NM</text>
+            <!-- simulated tile -->
+            <rect x="120" y="150" width="400" height="120" fill="none" stroke="var(--ink-3)"
+                  stroke-width="1" stroke-dasharray="2 3"/>
+            <text x="120" y="284" font-family="IBM Plex Mono, monospace" font-size="9"
+                  fill="var(--ink-4)" letter-spacing="1">SIMULATED TILE 12 800 NM</text>
+            <!-- selected layer -->
+            <rect x="188" y="105" width="240" height="240" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+            <text x="188" y="99" font-family="IBM Plex Mono, monospace" font-size="9"
+                  fill="var(--ink-2)" letter-spacing="1">SELECTED LAYER 1/4</text>
+            <!-- axes through the origin -->
+            <line x1="320" y1="40" x2="320" y2="392" stroke="var(--ink-3)" stroke-width="1"/>
+            <line x1="60" y1="225" x2="580" y2="225" stroke="var(--ink-3)" stroke-width="1"/>
+            <!-- wafer origin -->
+            <circle cx="320" cy="225" r="7" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+            <circle cx="320" cy="225" r="2" fill="var(--ink)"/>
+            <text x="338" y="247" font-family="IBM Plex Mono, monospace" font-size="9"
+                  fill="var(--ink-3)">wafer origin (0, 0)</text>
+            <text x="70" y="404" font-family="IBM Plex Mono, monospace" font-size="9"
+                  fill="var(--ink-4)">crop centre −448 9166, −1 145 166 nm</text>
+          </svg>
+        </div>
+
+        <!-- wafer scene -->
+        <div class="scene" id="scene-wafer">
+          <svg viewBox="0 0 640 420" preserveAspectRatio="xMidYMid meet" role="img"
+               aria-label="Wafer view: substrate, deposited film, photoresist and mask openings">
+            <defs>
+              <!-- materials carry patterns, not colours: there is only one ink -->
+              <pattern id="p-substrate" width="8" height="8" patternUnits="userSpaceOnUse">
+                <rect width="8" height="8" fill="var(--solid)"/>
+              </pattern>
+              <pattern id="p-film" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="7" height="7" fill="none"/>
+                <line x1="0" y1="0" x2="0" y2="7" stroke="var(--ink)" stroke-width="2"/>
+              </pattern>
+              <pattern id="p-resist" width="7" height="7" patternUnits="userSpaceOnUse">
+                <rect width="7" height="7" fill="none"/>
+                <line x1="0" y1="0" x2="7" y2="7" stroke="var(--ink)" stroke-width="1.2"/>
+                <line x1="7" y1="0" x2="0" y2="7" stroke="var(--ink)" stroke-width="1.2"/>
+              </pattern>
+              <pattern id="p-etch" width="6" height="6" patternUnits="userSpaceOnUse">
+                <rect width="6" height="6" fill="none"/>
+                <circle cx="3" cy="3" r="1" fill="var(--ink)"/>
+              </pattern>
+              <pattern id="p-mask" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+                <rect width="9" height="9" fill="none"/>
+                <line x1="0" y1="0" x2="0" y2="9" stroke="var(--ink)" stroke-width="1" stroke-dasharray="3 3"/>
+              </pattern>
+            </defs>
+
+            <rect width="640" height="420" fill="var(--void)"/>
+
+            <!-- the field: three bands, as the layout shows them -->
+            <g class="layer" data-layer="film">
+              <rect x="80" y="80" width="480" height="260" fill="url(#p-film)"/>
+            </g>
+            <g class="layer" data-layer="resist">
+              <rect x="80" y="80" width="120" height="260" fill="url(#p-resist)"/>
+              <rect x="440" y="80" width="120" height="260" fill="url(#p-resist)"/>
+            </g>
+            <g class="layer" data-layer="mask">
+              <rect x="200" y="80" width="240" height="260" fill="url(#p-mask)"/>
+            </g>
+            <g class="layer" data-layer="substrate">
+              <rect x="80" y="340" width="480" height="26" fill="url(#p-substrate)"/>
+            </g>
+
+            <!-- outlines -->
+            <rect x="80" y="80" width="480" height="260" fill="none" stroke="var(--ink)" stroke-width="1"/>
+            <rect x="80" y="340" width="480" height="26" fill="none" stroke="var(--ink)" stroke-width="1"/>
+            <line x1="200" y1="80" x2="200" y2="340" stroke="var(--ink)" stroke-width="1"/>
+            <line x1="440" y1="80" x2="440" y2="340" stroke="var(--ink)" stroke-width="1"/>
+
+            <!-- metrology sites -->
+            <g id="sites" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--ink-2)">
+              <g><circle cx="150" cy="130" r="6" fill="none" stroke="var(--ink-2)"/><text x="162" y="133">100</text></g>
+              <g><circle cx="150" cy="210" r="6" fill="none" stroke="var(--ink-2)"/><text x="162" y="213">100</text></g>
+              <g><circle cx="150" cy="290" r="6" fill="none" stroke="var(--ink-2)"/><text x="162" y="293">100</text></g>
+              <g><circle cx="320" cy="130" r="6" fill="none" stroke="var(--ink-2)"/><text x="332" y="133">100</text></g>
+              <g><circle cx="320" cy="210" r="6" fill="none" stroke="var(--ink-2)"/><text x="332" y="213">100</text></g>
+              <g><circle cx="320" cy="290" r="6" fill="none" stroke="var(--ink-2)"/><text x="332" y="293">100</text></g>
+              <g><circle cx="490" cy="130" r="6" fill="none" stroke="var(--ink-2)"/><text x="502" y="133">100</text></g>
+              <g><circle cx="490" cy="210" r="6" fill="none" stroke="var(--ink-2)"/><text x="502" y="213">100</text></g>
+              <g><circle cx="490" cy="290" r="6" fill="none" stroke="var(--ink-2)"/><text x="502" y="293">100</text></g>
+            </g>
+
+            <!-- origin marker -->
+            <g stroke="var(--ink)" stroke-width="1.5">
+              <line x1="312" y1="218" x2="328" y2="218"/>
+              <line x1="320" y1="210" x2="320" y2="226"/>
+            </g>
+            <text x="332" y="232" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--ink-2)">wafer origin</text>
+
+            <text x="80" y="386" font-family="IBM Plex Mono, monospace" font-size="9"
+                  fill="var(--ink-3)" letter-spacing="1">PROCESS WINDOW · TOP · LITHOGRAPHY COMMITTED</text>
+          </svg>
+
+          <div class="legend" id="legend">
+            <h3>Legend · pattern, not colour</h3>
+            <ul>
+              <li data-layer="substrate"><span class="sw" style="background:var(--solid)"></span><span class="nm">Substrate</span></li>
+              <li data-layer="film"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--ink) 0 1.5px,transparent 1.5px 4px)"></span><span class="nm">Deposited film</span></li>
+              <li data-layer="resist"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--ink) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,var(--ink) 0 1px,transparent 1px 4px)"></span><span class="nm">Photoresist</span></li>
+              <li data-layer="mask"><span class="sw" style="background:repeating-linear-gradient(-45deg,var(--ink) 0 1px,transparent 1px 5px)"></span><span class="nm">Mask / openings</span></li>
+              <li data-layer="etch"><span class="sw" style="background:radial-gradient(var(--ink) 1px,transparent 1.2px) 0 0/4px 4px"></span><span class="nm">Etched region</span></li>
+            </ul>
+          </div>
+
+          <div class="scalebar"><span>2 µm</span><i></i></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- -------------------------------------------------- inspector -->
+    <aside class="panel panel--right" aria-label="Inspector">
+      <section>
+        <div class="insp-head">
+          <h2 id="insp-title">3. Lithography</h2>
+          <span class="badge badge--solid" id="insp-status">◻ committed</span>
+        </div>
+
+        <details open>
+          <summary>Parameters</summary>
+          <div class="field"><label for="p1">Resist thickness</label><output class="val num" id="p1">150 nm</output></div>
+          <div class="field"><label for="p2">Mask</label><span class="val">GDSII polygons</span></div>
+          <p class="fine" style="margin:2px 0 6px">1 polygon(s) from a GDSII layer. Clear-field mask.</p>
+
+          <div class="field"><label for="p3">Wavelength</label><output class="val num" id="p3">193 nm</output></div>
+          <div class="field"><label for="p4">NA</label><output class="val num" id="p4">0.85</output></div>
+          <div class="field"><label for="p5">k1</label><output class="val num" id="p5">0.40</output></div>
+
+          <div class="field" style="grid-template-columns:1fr 52px; align-items:center; gap:8px">
+            <input type="range" id="dose" min="0.5" max="4" step="0.1" value="2" aria-label="Dose ratio">
+            <output class="val num" id="dose-out">2.0</output>
+          </div>
+          <p class="fine" style="margin:-2px 0 6px">dose / dose-to-clear</p>
+
+          <div class="check" data-on="1"><i>✓</i>Positive-tone resist</div>
+          <div class="field"><label for="p6">Alignment offset X</label><output class="val num" id="p6">0 nm</output></div>
+          <div class="field"><label for="p7">Alignment offset Y</label><output class="val num" id="p7">0 nm</output></div>
+          <div class="field"><label for="p8">Soft bake</label><output class="val num" id="p8">110 °C</output></div>
+          <div class="field"><label for="p9">Post-exposure bake</label><output class="val num" id="p9">110 °C</output></div>
+          <div class="field"><label for="p10">Develop time</label><output class="val num" id="p10">0.50 min</output></div>
+          <div class="field"><label for="p11">Planarity error</label><output class="val num" id="p11">0 nm</output></div>
+          <p class="fine" style="margin:4px 0 0">field non-planarity from an earlier polish; prints as defocus.</p>
+          <p class="fine" style="margin:6px 0 0;color:var(--ink-2)">✓ parameters valid</p>
+        </details>
+
+        <details open>
+          <summary>Committed result <span class="badge" style="margin-left:6px">approximated</span></summary>
+          <p class="fine" style="margin:0 0 5px">geometry changed · nominal process time 600 s</p>
+          <div class="substep"><span>Mask polygons</span><span class="num">1.00</span></div>
+          <div class="substep"><span>Post-exposure bake diffusion length</span><span class="num">10.00 nm</span></div>
+          <div class="substep"><span>Develop time</span><span class="num">0.50 min</span></div>
+          <div class="substep"><span>Rayleigh resolution</span><span class="num">90.82 nm</span></div>
+          <div class="substep"><span>Optical blur σ</span><span class="num">38.57 nm</span></div>
+        </details>
+
+        <details>
+          <summary>Verification (V&amp;V)</summary>
+          <div class="substep"><span>EXACT-RESIST-CD</span><span>✕ fail</span></div>
+          <div class="substep"><span>EXACT-ETCH-DEPTH</span><span>✓ pass</span></div>
+          <div class="substep"><span>EXACT-DOPANT-CONTOUR</span><span>✓ pass</span></div>
+          <p class="fine" style="margin:5px 0 0">the numeric develop model prints 96 nm for a 150 nm mask; the exact reference says otherwise. Recorded, not tuned.</p>
+        </details>
+      </section>
+    </aside>
+  </main>
+
+  <div class="stagebar" role="tablist" aria-label="Stages">
+    <button class="chip" data-stage="Substrate Prep"><span class="n">1</span> Substrate Prep</button>
+    <button class="chip" data-stage="Deposition"><span class="n">2</span> Deposition</button>
+    <button class="chip is-active" data-stage="Lithography"><span class="n">3</span> Lithography</button>
+    <button class="chip" data-stage="Etching"><span class="n">4</span> Etching</button>
+    <button class="chip" data-stage="Doping &amp; Anneal"><span class="n">5</span> Doping &amp; Anneal</button>
+    <button class="chip" data-stage="Final Clean"><span class="n">6</span> Final Clean</button>
+    <button class="chip" data-stage="Metrology"><span class="n">7</span> Metrology</button>
+  </div>
+
+  <div class="transport">
+    <div>
+      <div class="controls">
+        <button class="ctl" title="Start">⏮</button>
+        <button class="ctl" title="Step back">◀◀</button>
+        <button class="ctl ctl--play" id="play" aria-pressed="false">▶ Play</button>
+        <button class="ctl" title="Step forward">▶▶</button>
+        <button class="ctl" title="End">⏭</button>
+        <span class="mono fine" style="margin-left:6px;white-space:nowrap">1.00× speed</span>
+      </div>
+      <p class="fine" style="margin:5px 0 0">process time <span class="num" id="ptime">00:56:30</span> / 00:56:30</p>
+    </div>
+
+    <div class="mid">
+      <div class="bar-label"><span>Simulation (computed &amp; committed)</span><span class="num" id="commit-count">7/7 stages · rev 18</span></div>
+      <div class="bar"><i id="bar-commit" style="width:100%"></i></div>
+      <div class="bar-label" style="margin-top:6px"><span>Animation (replay of recorded stages)</span><span class="num" id="anim-count">frames · 7 stages</span></div>
+      <div class="bar bar--empty"><i id="bar-anim" style="width:0%"></i></div>
+    </div>
+
+    <div>
+      <h2 class="mono" style="margin:0 0 2px;font-size:10px;letter-spacing:.1em;color:var(--ink-3);font-weight:500">PROCESS LOG</h2>
+      <ul class="log" id="log">
+        <li><span class="t">14:15</span> Ran Lithography (rev 14): 0 warning(s)</li>
+        <li><span class="t">14:15</span> Ran Etching (rev 15): 0 warning(s)</li>
+        <li><span class="t">14:15</span> Ran Doping &amp; Anneal (rev 16): 0 warning(s)</li>
+        <li><span class="t">14:15</span> Ran Final Clean (rev 17): 0 warning(s)</li>
+        <li><span class="t">14:15</span> Ran Metrology (rev 18): 1 warning(s)</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ------------------------------------------------------------ brand -->
+<section class="brand" id="brand">
+  <div class="brand-head">
+    <span class="label">Brand sheet</span>
+    <h2>The mark in one ink</h2>
+    <p>The same isometric cube, the same negative-space A — rebuilt with no colour at all. Every
+       surface is pure <code>#000</code> or pure <code>#FFF</code>; nothing is tinted, and nothing is
+       told apart by hue.</p>
+  </div>
+
+  <div class="tiles">
+    <div class="tile">
+      <div class="art"><svg width="86" height="86" aria-label="AttoFab mark, solid" style="color:var(--ink)"><use href="#mark"/></svg></div>
+      <div><div class="cap">Mark · solid</div><div class="note">Primary. Ink on paper, or paper on ink.</div></div>
+    </div>
+
+    <div class="tile tile--ink">
+      <div class="art"><svg width="86" height="86" aria-label="AttoFab mark, reversed" style="color:var(--paper)"><use href="#mark"/></svg></div>
+      <div><div class="cap">Mark · reversed</div><div class="note">Same shape, inverted ground. No outline needed.</div></div>
+    </div>
+
+    <div class="tile">
+      <div class="art">
+        <svg width="86" height="86" aria-label="AttoFab mark, outline" viewBox="-105 -115 210 230">
+          <path d="M 0.00,-100.00 L 86.60,-50.00 L 86.60,50.00 L 0.00,100.00 L -86.60,50.00 L -86.60,-50.00 Z"
+                fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="miter"/>
+          <path d="M 42.96,30.00 L -42.96,30.00 L 0.00,5.20 Z" fill="none" stroke="currentColor" stroke-width="7"/>
+        </svg>
+      </div>
+      <div><div class="cap">Mark · outline</div><div class="note">One weight only. For stamps, watermarks, engraved plates.</div></div>
+    </div>
+
+    <div class="tile">
+      <div class="art">
+        <div class="lockup" style="color:var(--ink)">
+          <svg width="52" height="52" aria-hidden="true"><use href="#mark"/></svg>
+          <div>
+            <div class="word">AttoFab</div>
+            <div class="tag">Semiconductor fabrication</div>
+          </div>
+        </div>
+      </div>
+      <div><div class="cap">Lockup · horizontal</div><div class="note">Mark, wordmark, one line of context. Clear space = one cube face.</div></div>
+    </div>
+
+    <div class="tile">
+      <div class="art">
+        <div class="stack" style="color:var(--ink)">
+          <svg width="58" height="58" aria-hidden="true"><use href="#mark"/></svg>
+          <div class="word" style="font-family:Poppins,sans-serif;font-weight:700;font-size:24px;letter-spacing:-.02em">AttoFab</div>
+        </div>
+      </div>
+      <div><div class="cap">Lockup · stacked</div><div class="note">For square formats: app icon tiles, badges, avatars.</div></div>
+    </div>
+
+    <div class="tile">
+      <div class="art">
+        <div class="sizes" style="color:var(--ink)">
+          <figure><svg width="48" height="48" aria-hidden="true"><use href="#mark"/></svg><figcaption>48</figcaption></figure>
+          <figure><svg width="32" height="32" aria-hidden="true"><use href="#mark"/></svg><figcaption>32</figcaption></figure>
+          <figure><svg width="24" height="24" aria-hidden="true"><use href="#mark"/></svg><figcaption>24</figcaption></figure>
+          <figure><svg width="16" height="16" aria-hidden="true"><use href="#mark"/></svg><figcaption>16</figcaption></figure>
+        </div>
+      </div>
+      <div><div class="cap">Favicon ramp</div><div class="note">Holds to 16 px: the A survives, the facet lines fall away first.</div></div>
+    </div>
+  </div>
+
+  <div class="rules">
+    <div>
+      <h3>Ink</h3>
+      <p>One value per surface. <code>#000</code> and <code>#FFF</code>, nothing between them except
+         text at <code>#C8C8C8</code> or darker for secondary lines, which still clears 4.5:1.</p>
+    </div>
+    <div>
+      <h3>Contrast</h3>
+      <p>Body text is 21:1 on its ground. Rules are 1 px at full ink; dividers drop to
+         <code>#2A2A2A</code> so structure reads before decoration.</p>
+    </div>
+    <div>
+      <h3>Never colour alone</h3>
+      <p>The interface keeps the project's own rule with no colour to spend: every material carries a
+         pattern, every status carries a word and a glyph — <span class="mono">✓ pass</span>,
+         <span class="mono">✕ fail</span>, <span class="mono">◐ partial</span>.</p>
+    </div>
+    <div>
+      <h3>Theme</h3>
+      <p>Dark and light are the same drawing inverted, not two palettes. The toggle in the toolbar
+         flips one attribute; no asset is duplicated.</p>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>AttoFab — Lokesh Gundoju Build · v0.2.0</span>
+    <span>monochrome · one ink · pattern + word</span>
+  </div>
+</section>
+
+<script>
+(function(){
+  "use strict";
+
+  /* theme: one attribute, both drawings are the same */
+  var root = document.documentElement;
+  var toggle = document.getElementById("theme-toggle");
+  function setTheme(t){
+    root.setAttribute("data-theme", t);
+    toggle.textContent = (t === "dark" ? "◐ Dark" : "◑ Light");
+    toggle.setAttribute("aria-pressed", t === "light" ? "true" : "false");
+  }
+  toggle.addEventListener("click", function(){
+    setTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  });
+  setTheme("dark");
+
+  /* viewport tabs */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".vtabs .tab"));
+  var hint = document.getElementById("view-hint");
+  tabs.forEach(function(tab){
+    tab.addEventListener("click", function(){
+      tabs.forEach(function(t){ t.setAttribute("aria-selected", "false"); });
+      tab.setAttribute("aria-selected", "true");
+      document.querySelectorAll(".scene").forEach(function(s){ s.classList.remove("is-shown"); });
+      document.getElementById("scene-" + tab.dataset.scene).classList.add("is-shown");
+      hint.textContent = tab.dataset.scene === "gds"
+        ? "click to choose where to simulate"
+        : "top · committed · rev 18";
+    });
+  });
+
+  /* stage selection: recipe list and stage strip stay in step */
+  var stages = {
+    "Substrate Prep":      ["1. Substrate Prep", "◻ not run"],
+    "Deposition":          ["2. Deposition", "◻ not run"],
+    "Lithography":         ["3. Lithography", "◻ committed"],
+    "Etching":             ["4. Etching", "◻ committed"],
+    "Doping & Anneal":     ["5. Doping & Anneal", "◻ committed"],
+    "Final Clean":         ["6. Final Clean", "◻ committed"],
+    "Metrology":           ["7. Metrology", "◐ committed · 1 warning"]
+  };
+  var title = document.getElementById("insp-title");
+  var status = document.getElementById("insp-status");
+
+  function select(stage){
+    document.querySelectorAll("#recipe li").forEach(function(li){
+      li.classList.toggle("is-active", li.dataset.stage === stage);
+    });
+    document.querySelectorAll(".stagebar .chip").forEach(function(c){
+      c.classList.toggle("is-active", c.dataset.stage === stage);
+    });
+    var s = stages[stage];
+    if (s){ title.textContent = s[0]; status.textContent = s[1]; }
+  }
+  document.querySelectorAll("#recipe li").forEach(function(li){
+    li.addEventListener("click", function(){ select(li.dataset.stage); });
+  });
+  document.querySelectorAll(".stagebar .chip").forEach(function(c){
+    c.addEventListener("click", function(){ select(c.dataset.stage); });
+  });
+
+  /* legend: hiding a layer hides the pattern, the word stays */
+  document.querySelectorAll("#legend li").forEach(function(item){
+    item.addEventListener("click", function(){
+      var layer = item.dataset.layer;
+      var off = item.getAttribute("data-off") === "1";
+      item.setAttribute("data-off", off ? "0" : "1");
+      document.querySelectorAll('.layer[data-layer="' + layer + '"]').forEach(function(g){
+        g.style.display = off ? "" : "none";
+      });
+    });
+    item.setAttribute("data-off", "0");
+    item.setAttribute("tabindex", "0");
+    item.setAttribute("role", "button");
+    item.addEventListener("keydown", function(e){
+      if (e.key === "Enter" || e.key === " "){ e.preventDefault(); item.click(); }
+    });
+  });
+
+  /* dose: the readout is the point of the control */
+  var dose = document.getElementById("dose");
+  var doseOut = document.getElementById("dose-out");
+  dose.addEventListener("input", function(){ doseOut.textContent = Number(dose.value).toFixed(1); });
+
+  /* replay: the animation bar advances, nothing else pretends to compute */
+  var play = document.getElementById("play");
+  var anim = document.getElementById("bar-anim");
+  var animLabel = document.getElementById("anim-count");
+  var ptime = document.getElementById("ptime");
+  var timer = null, pct = 0;
+
+  function tick(){
+    pct = Math.min(100, pct + 2);
+    anim.style.width = pct + "%";
+    animLabel.textContent = "frame " + Math.round(pct * 0.07 * 18) + " / 18";
+    var secs = Math.round(56 * 60 * (pct / 100)) + 30;
+    var h = String(Math.floor(secs / 3600)).padStart(2, "0");
+    var m = String(Math.floor(secs / 60) % 60).padStart(2, "0");
+    var s = String(secs % 60).padStart(2, "0");
+    ptime.textContent = h + ":" + m + ":" + s;
+    if (pct >= 100){ stop(); }
+  }
+  function stop(){
+    clearInterval(timer); timer = null;
+    play.textContent = "▶ Play";
+    play.setAttribute("aria-pressed", "false");
+  }
+  play.addEventListener("click", function(){
+    if (timer){ stop(); return; }
+    if (pct >= 100){ pct = 0; anim.style.width = "0%"; }
+    play.textContent = "❚❚ Pause";
+    play.setAttribute("aria-pressed", "true");
+    timer = setInterval(tick, 90);
+  });
+})();
+</script>
+</body>
+</html>
